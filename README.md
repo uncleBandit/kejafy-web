@@ -13,6 +13,14 @@ npm install
 npm run dev                  # http://localhost:3000
 ```
 
+Other scripts: `npm run build` (production build), `npm start` (serve the build), `npm run lint`.
+
+| Variable | Purpose |
+| --- | --- |
+| `KEJAFY_API_URL` | Server that `/api/v1/*` is forwarded to. Default: `https://kejafy.unclecanvas.com` |
+| `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | Web Google OAuth client ID (required for sign-in, see [Auth](#auth)) |
+| `NEXT_PUBLIC_SUPPORT_EMAIL` | Shown on the contact page and footer. Default: `support@kejafy.com` |
+
 The web app talks to the same server as the Android app: `https://kejafy.unclecanvas.com`
 (`KejafyNetworkClient.BASE_URL`). `next.config.ts` rewrites `/api/v1/*` to `KEJAFY_API_URL`
 (default: that server), so the browser only ever calls its own origin. No CORS setup is needed, and the
@@ -41,10 +49,11 @@ CORS rules must allow `PUT` from the web origin.
 app/
   (marketing)/   /  /properties  /properties/[id]  /properties/map  /sellers/[id]  /about  /how-it-works  /contact
   (auth)/        /login  /register  /forgot-password  /auth/callback  /auth/error
-  (customer)/    /dashboard/{saved-properties,enquiries,wallet,transactions,profile,become-agent}
-  (agent)/       /agent/dashboard/{properties,properties/new,properties/[id],enquiries,billing,profile}
+  (immersive)/   /reels            full-screen vertical video feed (no site header/footer)
+  (customer)/    /dashboard/{saved-properties,enquiries,enquiries/[id],wallet,transactions,profile,become-agent}
+  (agent)/       /agent/dashboard/{properties,properties/new,properties/[id],enquiries,enquiries/[id],billing,profile}
   (admin)/       /admin/dashboard
-components/  ui/ (shadcn) · property/ · navigation/ · dashboard/ · forms/
+components/  ui/ (shadcn) · property/ · reels/ · navigation/ · dashboard/ · forms/
 services/    api.ts (fetch wrapper) · auth · properties · enquiries · wallet · admin · uploads
 hooks/ stores/ types/ lib/
 ```
@@ -57,10 +66,13 @@ segment, so three `(group)/dashboard` folders would all resolve to `/dashboard` 
 | UI | API |
 | --- | --- |
 | Explore / search / map | `GET /api/v1/feed`, `/feed/search`, `/feed/featured`, `/feed/{id}`. Guests get **locked** cards (no title, price or location). |
+| Reels | The same feed, featured listings first, as a full-screen vertical video feed (`/reels?start={id}` opens on one listing). The homepage hero previews it. |
+| Seller pages | `GET /feed/sellers/{id}`, `/feed/sellers/{id}/listings` |
+| Questions & reports | `/listings/{id}/comments`, `POST /reports/listings/{id}`, `/reports/agents/{id}` |
 | Saved properties | Like/unlike on the API, plus a local snapshot (Zustand). The API has no "my likes" list, so this matches Android. |
 | Enquiries | Chat: `POST /listings/{id}/chat`, `/conversations`, `/conversations/{id}/messages` |
 | Seller verification | `POST /agent-applications` with KYC uploads |
-| Listing management | `/agent/listings/**`. Edits are allowed only in DRAFT/REJECTED; submitting needs at least one video. |
+| Listing management | `/agent/listings/**`. Edits are allowed only in DRAFT/REJECTED; submitting needs at least one video. Seller standing: `/standing/me`. |
 | Plan & featuring | `/subscriptions/me`, `/featured/packages`, M-Pesa STK push + status polling |
 | Admin | Pending listings (approve/reject/verify), seller applications, reports, flagged listings |
 
