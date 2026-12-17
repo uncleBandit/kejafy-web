@@ -1,36 +1,72 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# kejafy-web
 
-## Getting Started
+The Kejafy web app: public property marketplace plus customer, seller (agent/owner/developer) and admin dashboards.
+It talks to [`../kejafy-api`](../kejafy-api) (Spring Boot) and shares its accounts with [`../kejafy-android`](../kejafy-android).
 
-First, run the development server:
+**Stack:** Next.js 16 (App Router, Cache Components) · TypeScript · Tailwind CSS 4 · shadcn/ui · Lucide · Zustand · TanStack Query · React Hook Form + Zod · Leaflet/OpenStreetMap
+
+## Run it
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cp .env.example .env.local   # set NEXT_PUBLIC_GOOGLE_CLIENT_ID
+npm install
+npm run dev                  # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+The web app talks to the same server as the Android app: `https://kejafy.unclecanvas.com`
+(`KejafyNetworkClient.BASE_URL`). `next.config.ts` rewrites `/api/v1/*` to `KEJAFY_API_URL`
+(default: that server), so the browser only ever calls its own origin. No CORS setup is needed, and the
+API's session cookie is set on the web app's domain. To use a local API, set `KEJAFY_API_URL=http://localhost:8080`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Auth
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Sign-in is **Google only** and works the same way as on mobile:
 
-## Learn More
+1. Google Identity Services shows the button (`components/forms/google-button.tsx`) and returns an ID token.
+2. The token is posted to `POST /api/v1/auth/google`. The API checks it and starts a session (`JSESSIONID`).
+3. Every request is sent with `credentials: "include"` (`services/api.ts`).
 
-To learn more about Next.js, take a look at the following resources:
+`NEXT_PUBLIC_GOOGLE_CLIENT_ID` must be the **web client ID the API checks tokens against** (the same value as
+Android's `kejafy.googleServerClientId`). In Google Cloud Console, add `http://localhost:3000` and the production
+origin to that client's *Authorized JavaScript origins*.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+A user's role is fixed in the session at sign-in, so newly approved sellers have to sign out and back in.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Video uploads go straight to the storage bucket via presigned URLs (`services/uploads.ts`), so the bucket's
+CORS rules must allow `PUT` from the web origin.
 
-## Deploy on Vercel
+## Structure
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```
+app/
+  (marketing)/   /  /properties  /properties/[id]  /properties/map  /sellers/[id]  /about  /how-it-works  /contact
+  (auth)/        /login  /register  /forgot-password  /auth/callback  /auth/error
+  (customer)/    /dashboard/{saved-properties,enquiries,wallet,transactions,profile,become-agent}
+  (agent)/       /agent/dashboard/{properties,properties/new,properties/[id],enquiries,billing,profile}
+  (admin)/       /admin/dashboard
+components/  ui/ (shadcn) · property/ · navigation/ · dashboard/ · forms/
+services/    api.ts (fetch wrapper) · auth · properties · enquiries · wallet · admin · uploads
+hooks/ stores/ types/ lib/
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The agent and admin dashboards live under `/agent/dashboard` and `/admin/dashboard`. Route groups don't add a URL
+segment, so three `(group)/dashboard` folders would all resolve to `/dashboard` and clash.
+
+## How the API maps to the UI
+
+| UI | API |
+| --- | --- |
+| Explore / search / map | `GET /api/v1/feed`, `/feed/search`, `/feed/featured`, `/feed/{id}`. Guests get **locked** cards (no title, price or location). |
+| Saved properties | Like/unlike on the API, plus a local snapshot (Zustand). The API has no "my likes" list, so this matches Android. |
+| Enquiries | Chat: `POST /listings/{id}/chat`, `/conversations`, `/conversations/{id}/messages` |
+| Seller verification | `POST /agent-applications` with KYC uploads |
+| Listing management | `/agent/listings/**`. Edits are allowed only in DRAFT/REJECTED; submitting needs at least one video. |
+| Plan & featuring | `/subscriptions/me`, `/featured/packages`, M-Pesa STK push + status polling |
+| Admin | Pending listings (approve/reject/verify), seller applications, reports, flagged listings |
+
+## Not backed by the API yet
+
+- **Wallet / transactions**: no endpoints exist. The pages show the planned layout and say clearly that the feature isn't
+  live. `services/wallet.ts` is where to add the calls.
+- **Contact form**: no support endpoint, so it opens the visitor's email app addressed to support.
+- **Card payments (Stripe)**: the API supports them, but the web app offers M-Pesa only for now.
